@@ -810,6 +810,8 @@ const korean = {
     "디스플레이를 선택하고 원격 상호작용을 허용하세요.",
   "Uses the same GNOME permission as desktop control.":
     "데스크톱 제어와 같은 GNOME 권한을 사용합니다.",
+  "Keep the selected display focused.":
+    "선택한 디스플레이에 포커스를 유지하세요.",
   "Hyprland tools found. Use one display.":
     "Hyprland 도구가 준비됐습니다. 디스플레이를 하나만 사용하세요.",
   "X11 input via xdotool.": "xdotool을 통해 X11 입력을 제어합니다.",
@@ -1656,6 +1658,7 @@ const simplifiedChinese = {
     "选择一台显示器，并开启“允许远程交互”。",
   "Uses the same GNOME permission as desktop control.":
     "与桌面控制使用相同的 GNOME 权限。",
+  "Keep the selected display focused.": "请将焦点保持在所选显示器上。",
   "Hyprland tools found. Use one display.":
     "已找到 Hyprland 工具。请仅使用一台显示器。",
   "X11 input via xdotool.": "通过 xdotool 在 X11 中输入。",
@@ -2566,6 +2569,7 @@ const traditionalChinese = {
     "選擇一台顯示器，並開啟「允許遠端互動」。",
   "Uses the same GNOME permission as desktop control.":
     "與桌面控制使用相同的 GNOME 權限。",
+  "Keep the selected display focused.": "請將焦點保持在所選顯示器上。",
   "Hyprland tools found. Use one display.":
     "已找到 Hyprland 工具。請只使用一台顯示器。",
   "X11 input via xdotool.": "透過 xdotool 在 X11 中輸入。",

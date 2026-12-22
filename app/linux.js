@@ -1,5 +1,6 @@
 // Linux input is deliberately unprivileged. Never interpolate a prompt into a shell.
 const { execFile, spawn } = require("node:child_process");
+const { hyprlandOutput } = require("./hyprland-output");
 const { homedir } = require("node:os");
 const { gnome, isGnomeWayland } = require("./gnome");
 const { normalizeShortcut } = require("./commands");
@@ -114,7 +115,7 @@ function launch(name, list = apps) {
     });
   });
 }
-function linux(env = process.env, exec = run) {
+function linux(env = process.env, exec = run, screen) {
   if (isGnomeWayland(env)) {
     const driver = gnome();
     return {
@@ -143,7 +144,14 @@ function linux(env = process.env, exec = run) {
     if (output.toString().trim() !== "ok")
       throw Error("Hyprland rejected the action. Check your Hyprland version.");
   }
-  async function hyprWindow(signal) {
+  const cancelable = (signal) => (signal ? [undefined, signal] : []);
+  const output = hyprlandOutput(
+    env.OPENSKY_HYPRLAND_OUTPUT,
+    hypr && screen,
+    exec,
+  );
+  const { pinnedOutput, checkInput, onOutput, ...display } = output;
+  async function hyprWindow(signal, checkMonitor = false) {
     const data = await exec(
       "hyprctl",
       ["-j", "activewindow"],
@@ -158,6 +166,7 @@ function linux(env = process.env, exec = run) {
       // A parse error may include the title of a private document.
       return null;
     }
+    if (checkMonitor && !onOutput(signal, window?.monitor)) return null;
     const { pid, address, xwayland } = window ?? {};
     return Number.isSafeInteger(pid) &&
       pid > 0 &&
@@ -170,6 +179,12 @@ function linux(env = process.env, exec = run) {
     return window && window.pid !== process.pid
       ? window.pid + ":" + window.address
       : null;
+  }
+  async function checkKeys(signal, expected) {
+    await checkInput(signal);
+    if (!expected || target(await hyprWindow(signal, true)) !== expected)
+      throw Error("Paused · The target changed. Ask again.");
+    signal.throwIfAborted();
   }
   async function x11Focus(signal) {
     // Ask X for the actual input focus. A window manager's active window
@@ -188,12 +203,13 @@ function linux(env = process.env, exec = run) {
   }
   return {
     hypr,
+    pinnedOutput,
     x11,
     wayland: waylandCommands(env, exec),
     launch,
     typing: () => false,
     keyboardTarget: hypr
-      ? async (signal) => target(await hyprWindow(signal))
+      ? async (signal) => target(await hyprWindow(signal, pinnedOutput))
       : env.WAYLAND_DISPLAY
         ? undefined
         : x11Focus,
@@ -216,55 +232,32 @@ function linux(env = process.env, exec = run) {
         throw Error("Cannot read the Hyprland pointer.");
       return { x, y };
     },
-    async monitor(signal) {
-      const data = await exec("hyprctl", ["-j", "monitors"], undefined, signal);
-      let monitors;
-      try {
-        monitors = JSON.parse(data);
-      } catch {
-        throw Error("Cannot read the Wayland session.");
-      }
-      if (
-        !Array.isArray(monitors) ||
-        monitors.length !== 1 ||
-        !monitors[0]?.name
-      )
-        throw Error(
-          "Hyprland control currently requires a single active output.",
-        );
-      const { x, y, width, height, scale, transform, name } = monitors[0];
-      const rotated = transform % 2 === 1;
-      return {
-        name,
-        x,
-        y,
-        width: Math.round((rotated ? height : width) / scale),
-        height: Math.round((rotated ? width : height) / scale),
-      };
-    },
-    async screenshot(output, signal) {
-      return exec(
-        "grim",
-        ["-o", output, "-t", "png", "-l", "1", "-"],
-        undefined,
-        signal,
-      );
-    },
-    async move({ x, y }) {
+    ...display,
+    async move({ x, y }, signal) {
       supported();
       if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y))
         throw Error("Invalid pointer coordinates.");
+      if (pinnedOutput) await checkInput(signal, { x, y });
       if (hypr)
-        return dispatch("hl.dsp.cursor.move({ x = " + x + ", y = " + y + " })");
+        return dispatch(
+          "hl.dsp.cursor.move({ x = " + x + ", y = " + y + " })",
+          ...cancelable(signal),
+        );
       await exec("xdotool", ["mousemove", String(x), String(y)]);
     },
-    async click(_, button, count) {
+    async click(point, button, count, signal) {
       supported();
       // Ctrl and Shift may still be down after keyboard approval. Let xdotool
       // clear them for each input, including wheel events and plain text.
       if (hypr) {
-        for (let i = 0; i < count; i++)
-          await exec("wlrctl", ["pointer", "click", button]);
+        for (let i = 0; i < count; i++) {
+          if (pinnedOutput) await checkInput(signal, point, true);
+          await exec(
+            "wlrctl",
+            ["pointer", "click", button],
+            ...cancelable(signal),
+          );
+        }
       } else
         await exec("xdotool", [
           "click",
@@ -274,11 +267,17 @@ function linux(env = process.env, exec = run) {
           button === "right" ? "3" : "1",
         ]);
     },
-    async scroll(dy) {
+    async scroll(dy, signal) {
       supported();
       if (!dy) return;
       const steps = scrollSteps(dy);
-      if (hypr) await exec("wlrctl", ["pointer", "scroll", String(steps), "0"]);
+      if (pinnedOutput) await checkInput(signal);
+      if (hypr)
+        await exec(
+          "wlrctl",
+          ["pointer", "scroll", String(steps), "0"],
+          ...cancelable(signal),
+        );
       else
         await exec("xdotool", [
           "click",
@@ -290,11 +289,12 @@ function linux(env = process.env, exec = run) {
           dy > 0 ? "5" : "4",
         ]);
     },
-    async press(value, signal) {
+    async press(value, signal, expected) {
       supported();
       signal?.throwIfAborted();
       const { mods, key } = chord(value);
       if (hypr) {
+        if (pinnedOutput) await checkKeys(signal, expected);
         const wtypeMods = mods.map((m) => (m === "super" ? "logo" : m));
         await exec("wtype", [
           ...wtypeMods.flatMap((m) => ["-M", m]),
@@ -323,10 +323,12 @@ function linux(env = process.env, exec = run) {
       supported();
       signal?.throwIfAborted();
       if (hypr) {
-        const window = await hyprWindow(signal);
+        if (pinnedOutput) await checkInput(signal);
+        const window = await hyprWindow(signal, pinnedOutput);
         const current = target(window);
         if (
           !current ||
+          (pinnedOutput && !expected) ||
           (expected && expected !== current) ||
           typeof window.xwayland !== "boolean"
         )
@@ -336,6 +338,7 @@ function linux(env = process.env, exec = run) {
         if (window.xwayland)
           throw Error("Paused · Open the app in Wayland mode to type.");
         if (check) await check();
+        if (pinnedOutput && check) await checkKeys(signal, expected);
         signal?.throwIfAborted();
         await exec("wtype", ["-"], text, signal);
       } else {

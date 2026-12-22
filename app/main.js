@@ -17,7 +17,9 @@ const {
 // provider handlers or loading saved auto-listen preferences on any fallback.
 const waylandOnly = process.env.OPENSKY_WAYLAND_LOCAL === "1";
 const linux = process.platform === "linux";
-const driver = linux ? require("./linux").linux() : require("./native");
+const driver = linux
+  ? require("./linux").linux(process.env, undefined, screen)
+  : require("./native");
 const { wayland } = driver;
 if (waylandOnly && !wayland) {
   console.error(
@@ -424,6 +426,8 @@ const multiple = () =>
 // On GNOME the person picks which display to share.
 const shared = () => {
   if (windowOnly.active) return windowOnly.display();
+  if (driver.pinnedOutput)
+    return driver.outputDisplay(guard.signal) ?? workScreen.display();
   if (!driver.gnome) return workScreen.display();
   const display = portalDisplay(screen.getAllDisplays(), driver.portal.bounds);
   if (!display) throw Error("Can't verify the display selected in GNOME.");
@@ -478,7 +482,9 @@ const guard = new Guard({
         locale,
         display: shared(),
         anchor:
-          driver.gnome || workScreen.id != null ? undefined : layout.anchor(),
+          driver.gnome || driver.pinnedOutput || workScreen.id != null
+            ? undefined
+            : layout.anchor(),
         globalKeys,
         listen: spoken ? listenForAnswer : undefined,
         onEnd: (why, question) => {
@@ -1196,7 +1202,7 @@ setupHandler("testAccess", async (event) => {
         return testFrame(signal);
       },
       display: () =>
-        windowOnly.active || driver.hypr
+        windowOnly.active || (driver.hypr && !driver.pinnedOutput)
           ? primary()
           : driver.gnome
             ? portalMonitor
@@ -1679,7 +1685,7 @@ const requests = new Map();
 ipcMain.on("result", (event, id, value, error) => {
   if (fromBar(event)) requests.get(id)?.(value, error);
 });
-async function capture(signal) {
+async function capture(signal = guard.signal) {
   const output = await driver.monitor(signal);
   signal?.throwIfAborted();
   const shot = await driver.screenshot(output.name, signal);
@@ -1704,6 +1710,7 @@ async function takeMedia(kind, arg) {
   return windowOnly.read(() => captureMedia(kind, arg));
 }
 async function captureMedia(kind, arg) {
+  if (driver.pinnedOutput && kind === "record") throw Error(unsupported);
   if (driver.gnome && kind === "record") shared();
   if (compositor && kind !== "record") {
     const img = await capture();
@@ -2030,7 +2037,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture) {
       ));
   const inputDisplay = usePixels && shared();
   const bounds = compositor
-    ? await driver.monitor()
+    ? await driver.monitor(signal)
     : inputDisplay
       ? monitorPixels(inputDisplay)
       : shared().bounds;
@@ -2081,6 +2088,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture) {
       signal.throwIfAborted();
     }
     const current = await position();
+    if (driver.pinnedOutput) await driver.monitor(signal);
     checkDisplay();
     if (attempt !== visibility?.handoff)
       throw Error("Paused · You took control");
@@ -2132,6 +2140,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture) {
       background = true;
     }
     if (
+      driver.pinnedOutput ||
       (driver.hypr && a === "open") ||
       !["label", "line", "box", "open", "record"].includes(a)
     )
@@ -2232,7 +2241,12 @@ async function execute(steps, localOnly, resolveStep, checkCapture) {
       const double = a === "double_click" ? 2 : 1;
       // Windows tells that a button went down, not how often.
       starts({ clicks: mac ? double : 1 });
-      await driver.click(place, a === "right_click" ? "right" : "left", double);
+      await driver.click(
+        place,
+        a === "right_click" ? "right" : "left",
+        double,
+        signal,
+      );
       // Look once, so the next press counts by itself.
       driver.clicks?.();
     };
@@ -2378,7 +2392,10 @@ async function execute(steps, localOnly, resolveStep, checkCapture) {
         if (landing) await guard.recheck(before, s);
         await check();
         last = landing ? p : next;
-        await driver.move(compositor ? last : screen.dipToScreenPoint(last));
+        await driver.move(
+          compositor ? last : screen.dipToScreenPoint(last),
+          signal,
+        );
         if (landing) break;
         if (frames > 1) await delay(12);
       }
@@ -2399,7 +2416,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture) {
       }
       if (a === "scroll") {
         await check();
-        await driver.scroll(s.dy);
+        await driver.scroll(s.dy, signal);
       }
     }
     if (a === "press") {
@@ -2411,7 +2428,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture) {
         globalShortcut.isRegistered("Escape");
       if (sendEscape) globalShortcut.unregister("Escape");
       try {
-        await driver.press(s.text, signal);
+        await driver.press(s.text, signal, target);
       } finally {
         if (sendEscape && token === epoch && (busy || voice)) watchEscape();
       }
@@ -3625,7 +3642,8 @@ else
       workScreen.removed(display.id);
       displayChanged(event, display);
     });
-    if (!linux || waylandOnly) screen.on("display-added", displayChanged);
+    if (!linux || waylandOnly || driver.pinnedOutput)
+      screen.on("display-added", displayChanged);
     // A login launch waits in the tray; the shortcut and tray menu still work.
     bar.once("ready-to-show", () => {
       barReady = true;

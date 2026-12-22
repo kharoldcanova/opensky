@@ -56,9 +56,10 @@ function permissions(
       screenDetail: "Uses the same GNOME permission as desktop control.",
     };
   }
-  const missing = (hypr ? ["hyprctl", "wtype", "wlrctl"] : ["xdotool"]).filter(
-    (bin) => !has(bin),
-  );
+  const tools = hypr ? ["hyprctl", "wtype", "wlrctl"] : ["xdotool"];
+  const pinned = hypr && env.OPENSKY_HYPRLAND_OUTPUT;
+  if (pinned) tools.push("xrandr");
+  const missing = tools.filter((bin) => !has(bin));
   const unsupported = env.WAYLAND_DISPLAY && !hypr;
   return {
     input: unsupported || missing.length ? "help" : "ready",
@@ -68,9 +69,11 @@ function permissions(
       ? "Use GNOME, Hyprland or an X11 session."
       : missing.length
         ? "Install " + missing.join(", ") + " and recheck."
-        : hypr
-          ? "Hyprland tools found. Use one display."
-          : "X11 input via xdotool.",
+        : pinned
+          ? "Keep the selected display focused."
+          : hypr
+            ? "Hyprland tools found. Use one display."
+            : "X11 input via xdotool.",
     screenDetail:
       hypr && !has("grim") ? "Install grim to capture your display." : null,
   };

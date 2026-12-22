@@ -70,6 +70,16 @@ If Opensky is outside your `PATH`, use the absolute path in both bindings. Try t
 
 **Type in a native Wayland app on Hyprland.** In an app running through XWayland, `wtype` can enter different characters. Open the target app in Wayland mode or type that step yourself. Leave Opensky’s own bar on XWayland. While a native Wayland app has focus, click **Allow** to approve a step. The X11 approval shortcut won’t reach that window.
 
+### One output with several monitors on Hyprland
+
+This experiment is for desktop builds from this branch, not the 0.9.9 downloads or CLI. It needs `xrandr` (Arch: `xorg-xrandr`) in addition to the tools above. Keep the other monitors connected. Pick **one** output; the app will not follow the pointer to a different one.
+
+1. Quit any running copy. Use `hyprctl -j monitors` to find the output name and `xrandr --listactivemonitors` to check that XWayland lists the same connector.
+2. Focus a blank test window on that output. Launch the development build with `OPENSKY_HYPRLAND_OUTPUT=HDMI-A-1`, replacing the example with your connector. Pass `--ozone-platform=x11` to Electron at launch. Keep the bar and pointer on the chosen output.
+3. Check Stop first. Then test a harmless `label` on each display in separate launches. Never use a click to calibrate. During a pending request, moving focus to the other display must prevent input. Refocus the chosen display and start a new request.
+
+Mirrored, overlapping or ambiguous destinations, a changed layout during a request, and an unmatched XWayland rectangle are rejected. Recording is disabled in this mode. Disconnecting the selected display does not transfer control to the remaining one. Quit and start without the variable to return to the single-display default.
+
 ## GNOME on Wayland
 
 Open the AppImage or run `opensky` from the extracted archive. Install the portal dependencies listed above first.
