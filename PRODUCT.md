@@ -829,7 +829,7 @@ When all the page tabs stay visible, save `["expect selected Page 1","click Next
 
 ## Command line
 
-The optional [Omarchy bar plugin](docs/omarchy-native.md) runs one local request per Node process. Opening it never starts the microphone. Dictation returns an editable draft. Enter submits to the focused, named Hyprland output only. The panel releases focus before capture or action. A separate prompt reviews each model action and Stop cancels pending work. This experimental path does not change the terminal CLI or Electron defaults.
+The optional [Omarchy bar plugin](docs/omarchy-native.md) runs one local request per Node process. Opening it never starts the microphone. Dictation returns an editable draft. After Enter, the panel closes and waits for focus to return to the original window on its named Hyprland output and workspace. A change of target or Stop cancels the queued command. A separate prompt reviews each model action. This experimental path runs independently of the terminal CLI and Electron.
 
 `opensky-cli` runs a request from a terminal or a script, without the bar. It’s for people who automate things. For now it runs from the source code.
 

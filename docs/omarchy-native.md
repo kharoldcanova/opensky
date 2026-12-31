@@ -1,12 +1,12 @@
 # Opensky en la barra de Omarchy
 
-Experimento optativo para Omarchy 4.6.3 y Hyprland. Requiere Quickshell. No sustituye la instalación estable ni configura Waybar. No está validado para controlar aplicaciones reales. Mientras WanGP genere vídeo, limita el trabajo a las pruebas offline. No actives voz, modelos, captura ni entrada.
+Experimento optativo para Omarchy 4.6.3 y Hyprland. Requiere Quickshell. No sustituye la instalación estable ni configura Waybar. La validación física del ciclo local se limitó a abrir Folio. Mientras WanGP genere vídeo, limita el trabajo a las pruebas offline. No actives voz, modelos, captura ni entrada.
 
 ## Qué cambia
 
 El [plugin](../packaging/omarchy/opensky.local/BarWidget.qml) usa el proceso de la barra. Abre un `KeyboardPanel` en la salida enfocada y pide un proceso Node por petición mediante `Quickshell.Io.Process`. No arranca Electron, un demonio ni un servidor de red. No hay conversación persistente entre peticiones. Abrir y cerrar el panel sin enviar nada no inicia Node.
 
-- Pulsa el icono o usa `omarchy-shell shell summon opensky.local`. Escribe y pulsa Intro. Se mantienen los espacios de `type`. El panel se oculta antes de la acción. Para desplazar o hacer clic en la posición actual, coloca antes el puntero dentro de la ventana objetivo.
+- Pulsa el icono o usa `omarchy-shell shell summon opensky.local`. Escribe y pulsa Intro. Se mantienen los espacios de `type`. El envío espera a que el panel se cierre y Hyprland devuelva el foco a la ventana original en la misma salida y workspace. Un instante sin ventana enfocada durante el cierre permite esperar ese retorno. Si cambia la ventana, la salida o el workspace, la orden se cancela. Para desplazar o hacer clic en la posición actual, coloca antes el puntero dentro de la ventana objetivo.
 - Pulsa el micrófono para dictar en español. La segunda pulsación termina la grabación y pide la transcripción. Revísala y pulsa Intro para enviarla. Detener descarta la toma. No hay escucha automática, aprobación por voz ni síntesis de voz.
 - Esc cierra el panel o cancela si está ocupado. Con el panel oculto, usa el cuadrado de la barra o el atajo de emergencia. Esc en el diálogo rechaza la propuesta. Una acción ya entregada no se puede deshacer.
 - Una respuesta se abre solo en el destino original. Si cambió, consulta el icono en la pantalla de origen. Los resultados son texto plano, incluidas las marcas con coordenadas. El modelo puede equivocarse sobre el resultado de una acción.
@@ -47,7 +47,7 @@ o.bind("SUPER + CTRL + ALT + O", "Abrir Opensky local", "omarchy-shell shell sum
 o.bind("SUPER + CTRL + ALT + ESCAPE", "Detener Opensky local", "omarchy-shell opensky.local stop")
 ```
 
-Después de editar, ejecuta `hyprctl reload` y `hyprctl configerrors`. Prueba la parada por teclado y por icono antes de cualquier acción. El IPC se probó en un shell virtual. La tecla global sigue sin verificar.
+Después de editar, ejecuta `hyprctl reload` y `hyprctl configerrors`. Prueba la parada por teclado y por icono antes de cualquier acción.
 
 ### Servicios locales
 
@@ -110,7 +110,9 @@ El laboratorio del 21 de diciembre documentó 9/9 coordenadas para 4B en ejemplo
 
 ## Validación y medición pendiente
 
-`node --test test/omarchy.test.js` cubre controles simulados de foco, geometría, revisión, apertura, clic, escritura, scroll, audio y cancelación. `npm run check` incluye la batería offline. `xvfb-run -a npm run smoke -- --disable-gpu` verifica Electron con medios simulados. Se instanció el widget en Sway virtual con pixman y Qt por software, se comprobó el método de parada con estado simulado y se renderizó el contenido QML en dos paletas. Falta validar el cambio real de tema por IPC, el foco de capa y la tecla global.
+`node --test test/omarchy.test.js test/omarchy-widget.test.js` cubre los controles del adaptador y el traspaso de foco del widget, incluida la cancelación durante el cierre o el arranque de Node. `npm run check` incluye la batería offline. `xvfb-run -a npm run smoke -- --disable-gpu` verifica Electron con medios simulados. Se instanció el widget en Sway virtual con pixman y Qt por software, y se renderizó su contenido en dos paletas. Quedan pendientes el cambio de tema de Aether en vivo y la prueba de Electron de la incidencia #618.
+
+En Hermes, `open files` abrió una ventana de Folio por envío mediante el adaptador directo, el atajo global y el icono en HDMI-A-1 (workspace 11) y eDP-2 (workspace 2). El atajo de parada durante el cierre impidió el arranque de Node en ambas salidas. Las pruebas usaron ventanas vacías y se limitaron a la orden local.
 
 | Métrica | Electron upstream | Quickshell + Node |
 | --- | --- | --- |

@@ -18,6 +18,7 @@ BarWidget {
   property string mark: ""
   property var selection: null
   property var pending: null
+  property bool focusEmpty: false
   property var terminal: null
   readonly property string output: panel.screen ? panel.screen.name : ""
   readonly property string node: setting("node", "")
@@ -56,13 +57,14 @@ BarWidget {
     startup.stop()
     cancelled = true
     pending = null
+    terminal = null
     phase = "cancelled"
     message = ""
     if (worker.running) worker.signal(15)
     else busy = false
   }
 
-  // Send exactly one private line after unmapping, e.g. begin("text", "scroll down").
+  // Queue one request for the selected window, e.g. begin("text", "scroll down").
   function begin(kind, text) {
     if (busy || anotherBusy()) return
     if (!node.startsWith("/") || !project.startsWith("/") || !selection ||
@@ -72,24 +74,48 @@ BarWidget {
       return
     }
     cancelled = false
+    focusEmpty = false
     terminal = null
     mark = ""
     message = ""
     busy = true
     phase = "processing"
     startup.restart()
-    pending = JSON.stringify(Object.assign({}, selection, {type: kind, text: text}))
+    pending = Object.assign({}, selection, {type: kind, text: text})
     if (kind === "voice") worker.running = true
     else {
       form.input.clear()
       opened = false
-      if (!panel.visible) worker.running = true
+      dispatchText()
     }
+  }
+
+  // Classify Hyprland's focus without treating a layer surface as a toplevel,
+  // e.g. windowFocus("0x0") returns "empty".
+  function windowFocus(address) {
+    const focused = String(address ?? "").toLowerCase().replace(/^0x/, "").replace(/^0+/, "")
+    if (!focused) return "empty"
+    const original = String(selection?.address ?? "").toLowerCase().replace(/^0x/, "").replace(/^0+/, "")
+    return focused === original ? "original" : "other"
+  }
+
+  // Require both the unmapped panel and the original seat, e.g. before writing stdin.
+  function textTargetReady() {
+    return !opened && !panel.visible && !panel.backingWindowVisible && !focusEmpty &&
+      selection && selection.output === output && Hyprland.focusedMonitor?.name === output &&
+      Hyprland.focusedWorkspace?.id === selection.workspace &&
+      windowFocus(Hyprland.activeToplevel?.address) === "original"
+  }
+
+  // Wake the worker once when unmapping and focus restoration both complete.
+  function dispatchText() {
+    if (busy && !cancelled && pending?.type === "text" && !worker.running && textTargetReady())
+      worker.running = true
   }
 
   // A proposal has no success state, e.g. receive('{"type":"action"}').
   function receive(line) {
-    if (cancelled || terminal) return
+    if (!busy || pending || cancelled || terminal) return
     try {
       if (line.length > 65536) throw Error()
       const event = JSON.parse(line)
@@ -104,6 +130,7 @@ BarWidget {
 
   // Never refocus a different screen for a late reply, e.g. finished(0).
   function finished(code) {
+    if (!busy) return
     startup.stop()
     busy = false
     pending = null
@@ -153,7 +180,8 @@ BarWidget {
     contentWidth: fittedContentWidth(Style.spacing.dropdownWidth * 2)
     contentHeight: fittedContentHeight(form.implicitHeight)
     focusTarget: form.input
-    onVisibleChanged: if (!visible && root.busy && root.pending && !root.cancelled) worker.running = true
+    onVisibleChanged: root.dispatchText()
+    onBackingWindowVisibleChanged: root.dispatchText()
     Prompt {
       id: form
       width: parent.width
@@ -199,9 +227,17 @@ BarWidget {
     stdinEnabled: true
     onStarted: {
       startup.stop()
-      if (root.cancelled || !root.pending) signal(15)
-      else write(root.pending + "\n")
+      if (root.cancelled || !root.pending) {
+        signal(15)
+        return
+      }
+      if (root.pending.type === "text" && !root.textTargetReady()) {
+        root.stopWork()
+        return
+      }
+      const request = root.pending
       root.pending = null
+      write(JSON.stringify(request) + "\n")
     }
     stdout: SplitParser { onRead: line => root.receive(line) }
     onExited: code => root.finished(code)
@@ -212,12 +248,25 @@ BarWidget {
     // Invalidate even if a connector is quickly plugged back in, e.g. monitoraddedv2.
     function onRawEvent(event) {
       if (!event || !root.selection) return
-      if (root.busy && !root.opened && root.phase !== "review" && event.name === "activewindowv2" &&
-          String(event.data).replace(/^0x/, "") !== root.selection.address.replace(/^0x/, "")) root.stopWork()
+      if (root.busy && !root.cancelled && !root.opened && root.phase !== "review" && event.name === "activewindowv2") {
+        const focus = root.windowFocus(event.data)
+        if (focus === "empty" && root.pending?.type === "text" && !worker.running) {
+          root.focusEmpty = true
+        } else if (focus === "original") {
+          root.focusEmpty = false
+          root.dispatchText()
+        } else {
+          root.stopWork()
+        }
+      }
       if (["monitoradded","monitoraddedv2","monitorremoved","monitorremovedv2","configreloaded","moveworkspacev2"].includes(event.name)) {
         root.stopWork()
         root.selection = null
       }
+    }
+    // Quickshell can update the toplevel after the raw event, e.g. after restore.
+    function onActiveToplevelChanged() {
+      root.dispatchText()
     }
     // A different focused monitor always stops work, e.g. when crossing the bar.
     function onFocusedMonitorChanged() {
