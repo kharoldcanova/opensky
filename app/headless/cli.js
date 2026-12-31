@@ -170,6 +170,7 @@ function reporter({ json, stdout, stderr }) {
   };
 }
 
+// Share the headless loop with a native reviewer, e.g. createSession({provider, emit, reviewNative}).
 function createSession({
   provider,
   emit,
@@ -178,6 +179,7 @@ function createSession({
   createScreen = require("./capture").createScreen,
   createRunner = require("./runner").createRunner,
   approve = terminalApprover(),
+  reviewNative,
   interval = 100,
   patience = 15000,
 }) {
@@ -293,6 +295,7 @@ function createSession({
       settle(current, { ok: false, message });
     },
   };
+  // Bind a single native proposal before review, e.g. perform([click], false).
   async function perform(steps, localOnly) {
     const request = current;
     if (!request) throw Error("Cancelled");
@@ -304,6 +307,24 @@ function createSession({
     // step runs. Built-in commands skip it there too.
     if (localOnly) return runner.act(steps, { signal });
     supported(steps);
+    if (reviewNative) {
+      if (steps.length !== 1) throw Error("Ask for one action at a time.");
+      const target = await bindTarget(steps, screen, { signal });
+      await reviewNative(target.steps, signal);
+      signal.throwIfAborted();
+      // The independent dialog has closed. Check the patch before even
+      // moving the cursor, then let the runner verify it again at dispatch.
+      const [step] = target.steps;
+      await target.verify(
+        step,
+        step.action.includes("click") ? "click" : step.action,
+      );
+      return runner.act(target.steps, {
+        signal,
+        verify: target.verify,
+        bounds: target.bounds,
+      });
+    }
     const review = steps.some((s) => needsReview(s));
     // Model keys that need no prompt still must reach the window they were
     // meant for. If focus moves before one, stop there instead of asking.

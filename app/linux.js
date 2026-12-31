@@ -354,4 +354,4 @@ function linux(env = process.env, exec = run, screen) {
     },
   };
 }
-module.exports = { linux, chord };
+module.exports = { linux, chord, run };

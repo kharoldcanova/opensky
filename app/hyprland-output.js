@@ -172,4 +172,4 @@ function hyprlandOutput(name, screen, exec) {
     onOutput,
   };
 }
-module.exports = { hyprlandOutput };
+module.exports = { hyprlandOutput, select, contains };

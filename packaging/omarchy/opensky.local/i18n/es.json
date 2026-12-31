@@ -1,0 +1,17 @@
+{
+  "idle": "Listo",
+  "listening": "Grabando en este equipo",
+  "processing": "Procesando",
+  "review": "Revisa la acción",
+  "executing": "Ejecutando",
+  "error": "No se pudo continuar",
+  "result": "Respuesta",
+  "stop": "Detener",
+  "cancelled": "Detenido",
+  "voice": "Dictar en español",
+  "finish": "Transcribir",
+  "edit": "Revisa el texto y pulsa Intro",
+  "placeholder": "¿Qué quieres hacer?",
+  "local": "Ollama puede ver esta pantalla · Voz local",
+  "setup": "Comprueba Node, la carpeta y la ventana activa."
+}

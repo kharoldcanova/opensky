@@ -2,6 +2,8 @@
 
 The 0.9.9 Linux x64 downloads support **X11** and **Omarchy with Hyprland** on one active display. You can also use the [GNOME desktop portal on Wayland](#gnome-on-wayland) or try a limited local mode on [niri and Sway](#niri-and-sway). Run it as your regular user.
 
+See the [experimental Quickshell plugin for Omarchy](omarchy-native.md) for the separate source-only local mode.
+
 ## 1. Install the desktop tools
 
 **On Omarchy**, check the [wlrctl AUR package](https://aur.archlinux.org/packages/wlrctl) before installing it. You may already have some of these tools.

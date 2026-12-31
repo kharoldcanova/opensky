@@ -1,0 +1,17 @@
+{
+  "idle": "Ready",
+  "listening": "Recording on this computer",
+  "processing": "Processing",
+  "review": "Review the action",
+  "executing": "Acting",
+  "error": "Couldn’t continue",
+  "result": "Reply",
+  "stop": "Stop",
+  "cancelled": "Stopped",
+  "voice": "Dictate in Spanish",
+  "finish": "Transcribe",
+  "edit": "Check the text and press Enter",
+  "placeholder": "What would you like to do?",
+  "local": "Ollama can see this screen · Local speech",
+  "setup": "Check Node, the folder and the active window."
+}

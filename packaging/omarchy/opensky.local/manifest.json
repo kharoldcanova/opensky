@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "opensky.local",
+  "name": "Opensky",
+  "version": "0.1.0",
+  "author": "Opensky contributors",
+  "description": "Local desktop requests on the focused Hyprland output",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": {
+    "displayName": "Opensky",
+    "category": "Tools",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

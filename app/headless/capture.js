@@ -167,8 +167,8 @@ function x11(exec, env) {
 }
 
 // grim works in logical layout coordinates, like hyprctl and the driver.
-function hyprland(exec, env) {
-  const driver = linux(env, exec);
+// A native session can supply its pinned driver, e.g. hyprland(exec, env, seat).
+function hyprland(exec, env, driver = linux(env, exec)) {
   return {
     bounds: async () => {
       const { x, y, width, height } = await driver.monitor();
@@ -435,4 +435,4 @@ function createScreen({
   throw Error("Screen capture is not supported on " + platform + ".");
 }
 
-module.exports = { createScreen, fit, region, run };
+module.exports = { hyprland, createScreen, fit, region, run };
